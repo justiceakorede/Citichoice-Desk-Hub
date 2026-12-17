@@ -86,7 +86,7 @@ def main():
     wi = sub.add_parser("wisecp-invoice"); wi.add_argument("invoice_id")
     ti = sub.add_parser("topup-invoice"); ti.add_argument("invoice_id")
     ec = sub.add_parser("enable-currencies"); ec.add_argument("codes", nargs="+")
-    bg = sub.add_parser("break-glass-setup"); bg.add_argument("username")
+    bg = sub.add_parser("break-glass-setup"); bg.add_argument("username"); bg.add_argument("--no-2fa", action="store_true", help="password-only login (no authenticator code)")
     a = p.parse_args()
 
     if a.cmd == "break-glass-setup":
@@ -106,14 +106,17 @@ def main():
             password_hash = hash_password(password)
         except ValueError as e:
             raise SystemExit(str(e))
-        totp_secret = base64.b32encode(secure_random.token_bytes(20)).decode().rstrip("=")
+        totp_secret = "" if a.no_2fa else base64.b32encode(secure_random.token_bytes(20)).decode().rstrip("=")
         label = quote(f"Citichoice Desk Hub:{a.username}", safe="")
         print("Set these values as protected deployment secrets (shown once):")
         print(f"BREAK_GLASS_USERNAME={a.username}")
         print(f"BREAK_GLASS_PASSWORD_HASH={password_hash}")
-        print(f"BREAK_GLASS_TOTP_SECRET={totp_secret}")
-        print(f"Authenticator setup URI: otpauth://totp/{label}?secret={totp_secret}&issuer=Citichoice%20Desk%20Hub")
-        print("Enroll the URI in an authenticator app, deploy the secrets, then delete this terminal output.")
+        if totp_secret:
+            print(f"BREAK_GLASS_TOTP_SECRET={totp_secret}")
+            print(f"Authenticator setup URI: otpauth://totp/{label}?secret={totp_secret}&issuer=Citichoice%20Desk%20Hub")
+            print("Enroll the URI in an authenticator app, deploy the secrets, then delete this terminal output.")
+        else:
+            print("2FA disabled: leave BREAK_GLASS_TOTP_SECRET unset. Deploy the secrets, then delete this terminal output.")
         return
 
     st = get_settings()

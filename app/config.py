@@ -114,19 +114,22 @@ class Settings(BaseSettings):
             for name in ("staff_ui_host", "api_host"):
                 if not getattr(self, name):
                     problems.append(f"{name.upper()} is required in production")
-            recovery_values = (self.break_glass_username, self.break_glass_password_hash, self.break_glass_totp_secret)
+            recovery_values = (self.break_glass_username, self.break_glass_password_hash)
+            if self.break_glass_totp_secret and not all(recovery_values):
+                problems.append("BREAK_GLASS_TOTP_SECRET requires BREAK_GLASS_USERNAME and BREAK_GLASS_PASSWORD_HASH")
             if any(recovery_values) and not all(recovery_values):
-                problems.append("BREAK_GLASS_USERNAME, BREAK_GLASS_PASSWORD_HASH and BREAK_GLASS_TOTP_SECRET must all be set together")
+                problems.append("BREAK_GLASS_USERNAME and BREAK_GLASS_PASSWORD_HASH must be set together")
             if all(recovery_values):
                 from .auth.break_glass import decode_totp_secret, valid_password_hash
                 if len(self.break_glass_username) > 88:
                     problems.append("BREAK_GLASS_USERNAME must be at most 88 characters")
                 if not valid_password_hash(self.break_glass_password_hash):
                     problems.append("BREAK_GLASS_PASSWORD_HASH must be a supported scrypt hash")
-                try:
-                    decode_totp_secret(self.break_glass_totp_secret)
-                except ValueError:
-                    problems.append("BREAK_GLASS_TOTP_SECRET must be a valid base32 secret of at least 160 bits")
+                if self.break_glass_totp_secret:      # 2FA is optional; validate only when provided
+                    try:
+                        decode_totp_secret(self.break_glass_totp_secret)
+                    except ValueError:
+                        problems.append("BREAK_GLASS_TOTP_SECRET must be a valid base32 secret of at least 160 bits")
             oidc_values = (self.oidc_issuer, self.oidc_client_id, self.oidc_client_secret,
                            self.oidc_redirect_uri, self.oidc_project_id)
             if not all(oidc_values) and not self.break_glass_enabled:
@@ -152,7 +155,11 @@ class Settings(BaseSettings):
 
     @property
     def break_glass_enabled(self) -> bool:
-        return bool(self.break_glass_username and self.break_glass_password_hash and self.break_glass_totp_secret)
+        return bool(self.break_glass_username and self.break_glass_password_hash)
+
+    @property
+    def break_glass_requires_totp(self) -> bool:
+        return bool(self.break_glass_totp_secret)
 
 
 @lru_cache

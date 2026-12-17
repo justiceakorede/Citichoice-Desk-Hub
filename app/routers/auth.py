@@ -62,6 +62,10 @@ def _set(response, name: str, value: str, max_age: int):
 
 
 def _break_glass_page(message: str = "", status: int = 200) -> HTMLResponse:
+    totp_field = (
+        "<label>Authenticator code<input name='totp' inputmode='numeric' autocomplete='one-time-code' "
+        "pattern='[0-9]{6}' maxlength='6' required></label>"
+    ) if get_settings().break_glass_requires_totp else ""
     token = secrets.token_urlsafe(32)
     notice = f"<p role='alert'>{message}</p>" if message else ""
     html = ("<!doctype html><html lang='en'><meta charset='utf-8'><meta name='viewport' content='width=device-width,initial-scale=1'>"
@@ -88,8 +92,7 @@ def _break_glass_page(message: str = "", status: int = 200) -> HTMLResponse:
             f"<input type='hidden' name='csrf' value='{token}'>"
             "<label>Username<input name='username' autocomplete='username' required></label>"
             "<label>Password<input type='password' name='password' autocomplete='current-password' required></label>"
-            "<label>Authenticator code<input name='totp' inputmode='numeric' autocomplete='one-time-code' "
-            "pattern='[0-9]{6}' maxlength='6' required></label>"
+            f"{totp_field}"
             "<button type='submit'>Sign in</button></form><p style='margin:20px 0 0'><a href='/auth/login'>Back to Zitadel sign-in</a></p>"
             "</main></body></html>")
     response = HTMLResponse(html, status_code=status)
@@ -168,8 +171,12 @@ def break_glass_login(request: Request, username: str = Form(""), password: str 
     user_ok = (len(username) <= 88 and
                secrets.compare_digest(username.encode("utf-8"), settings.break_glass_username.encode("utf-8")))
     password_ok = verify_password(password, settings.break_glass_password_hash)
-    accepted_counter = totp_counter(settings.break_glass_totp_secret, totp)
-    if not (user_ok and password_ok and accepted_counter is not None):
+    if settings.break_glass_requires_totp:
+        accepted_counter = totp_counter(settings.break_glass_totp_secret, totp)
+        totp_ok = accepted_counter is not None
+    else:
+        accepted_counter, totp_ok = None, True
+    if not (user_ok and password_ok and totp_ok):
         _record_failed_login(db, address_hash, "invalid credentials")
         return _break_glass_page("Sign-in failed. Check your credentials and try again.", 401)
 
@@ -177,7 +184,7 @@ def break_glass_login(request: Request, username: str = Form(""), password: str 
     role = settings.oidc_required_role
     token = staff.create_session(db, f"break-glass:{label}", label, "Break-glass administrator", [role])
     db.add(StaffLoginAttempt(address_hash=address_hash, succeeded=True, totp_counter=accepted_counter))
-    ts.audit(db, f"break-glass:{label}", "staff.break_glass.login", None, {"method": "password+totp"})
+    ts.audit(db, f"break-glass:{label}", "staff.break_glass.login", None, {"method": "password+totp" if settings.break_glass_requires_totp else "password"})
     try:
         db.commit()
     except IntegrityError as e:
