@@ -65,9 +65,11 @@ grant `administrator` to yourself. Copy the client secret straight into Coolify 
 | `CHATWOOT_URL` / `CHATWOOT_PLATFORM_TOKEN` | your Chatwoot (token is secret) |
 | `WISECP_API_URL` / `WISECP_API_KEY` | `https://billing.citichoice.co` / the read-only key (secret) |
 | `TRUSTED_PROXY_HOPS` | `1` or `2` (section 2) |
+| `BREAK_GLASS_USERNAME`, `BREAK_GLASS_PASSWORD_HASH`, `BREAK_GLASS_TOTP_SECRET` | optional emergency login; leave all unset to disable it. See `docs/SSO_NOTES.md`. |
 
    Mark the secrets as secret/hidden. The full list with comments is `.env.example`. In production the app **refuses to start**
    if anything essential is missing or inconsistent, and the log says which variable.
+   The three optional break-glass values are explicitly passed into the hub container by `docker-compose.yml`; do not set only a subset.
 4. Deploy. The hub container runs `alembic upgrade head` on every start, so the database schema is created automatically.
    **Check:** `https://hub.citichoice.net/healthz` returns `{"ok":true}`, and the same path works on `deskhub.citichoice.net`.
    `https://deskhub.citichoice.net/admin/tenants` and `https://hub.citichoice.net/ui` both return 404 (host separation working).
