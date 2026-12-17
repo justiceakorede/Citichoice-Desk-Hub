@@ -39,7 +39,7 @@ def test_customer_api_is_off_by_default():
 
 
 def test_break_glass_must_be_fully_configured_in_production():
-    with pytest.raises(RuntimeError, match="must all be set together"):
+    with pytest.raises(RuntimeError, match="must be set together"):
         prod(break_glass_username="admin").validate_for_runtime()
 
 

@@ -509,6 +509,15 @@ class StaffSession(Base):
     revoked: Mapped[bool] = mapped_column(Boolean, default=False)
 
 
+class StaffLocalUser(Base):
+    """Username/password staff account, created from the terminal with `python -m app.cli create-local-user`."""
+    __tablename__ = "staff_local_users"
+    username: Mapped[str] = mapped_column(String(88), primary_key=True)
+    password_hash: Mapped[str] = mapped_column(String(300), nullable=False)
+    created_at: Mapped[dt.datetime] = mapped_column(DateTime(timezone=True), default=now)
+    updated_at: Mapped[dt.datetime] = mapped_column(DateTime(timezone=True), default=now)
+
+
 class StaffLoginAttempt(Base):
     __tablename__ = "staff_login_attempts"
     __table_args__ = (UniqueConstraint("totp_counter", name="uq_staff_login_totp_counter"),)

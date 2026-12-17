@@ -12,14 +12,15 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from ..auth import staff
-from ..auth.break_glass import totp_counter, verify_password
+from ..auth.break_glass import hash_password, totp_counter, verify_password
 from ..auth.oidc import OidcClient, OidcError, get_oidc, pkce_pair
 from ..config import get_settings
 from ..db import get_db
-from ..models import StaffLoginAttempt, now
+from ..models import StaffLocalUser, StaffLoginAttempt, now
 from ..security import client_ip
 from ..services import tenants as ts
 
+_DUMMY_HASH = hash_password("dummy-password-for-timing-only")
 router = APIRouter(prefix="/auth")
 log = logging.getLogger("hub.auth")
 
@@ -65,7 +66,7 @@ def _break_glass_page(message: str = "", status: int = 200) -> HTMLResponse:
     totp_field = (
         "<label>Authenticator code<input name='totp' inputmode='numeric' autocomplete='one-time-code' "
         "pattern='[0-9]{6}' maxlength='6' required></label>"
-    ) if get_settings().break_glass_requires_totp else ""
+    ) if (get_settings().break_glass_requires_totp and not get_settings().local_login_enabled) else ""
     token = secrets.token_urlsafe(32)
     notice = f"<p role='alert'>{message}</p>" if message else ""
     html = ("<!doctype html><html lang='en'><meta charset='utf-8'><meta name='viewport' content='width=device-width,initial-scale=1'>"
@@ -168,23 +169,34 @@ def break_glass_login(request: Request, username: str = Form(""), password: str 
     if _rate_limited(db, address_hash):
         return _break_glass_page("Sign-in temporarily unavailable. Try again later.", 429)
 
-    user_ok = (len(username) <= 88 and
-               secrets.compare_digest(username.encode("utf-8"), settings.break_glass_username.encode("utf-8")))
-    password_ok = verify_password(password, settings.break_glass_password_hash)
-    if settings.break_glass_requires_totp:
-        accepted_counter = totp_counter(settings.break_glass_totp_secret, totp)
-        totp_ok = accepted_counter is not None
+    totp_used = False
+    accepted_counter = None
+    local = db.get(StaffLocalUser, username) if (settings.local_login_enabled and 0 < len(username) <= 88) else None
+    if settings.local_login_enabled and local is not None:
+        ok = verify_password(password, local.password_hash)
+        label = local.username
     else:
-        accepted_counter, totp_ok = None, True
-    if not (user_ok and password_ok and totp_ok):
+        if settings.local_login_enabled and not (settings.break_glass_username and settings.break_glass_password_hash):
+            verify_password(password, _DUMMY_HASH)      # keep timing similar for unknown usernames
+            ok, label = False, username
+        else:
+            user_ok = (len(username) <= 88 and settings.break_glass_username and
+                       secrets.compare_digest(username.encode("utf-8"), settings.break_glass_username.encode("utf-8")))
+            password_ok = verify_password(password, settings.break_glass_password_hash)
+            ok = bool(user_ok and password_ok)
+            if ok and settings.break_glass_requires_totp:
+                totp_used = True
+                accepted_counter = totp_counter(settings.break_glass_totp_secret, totp)
+                ok = accepted_counter is not None
+            label = settings.break_glass_username
+    if not ok:
         _record_failed_login(db, address_hash, "invalid credentials")
         return _break_glass_page("Sign-in failed. Check your credentials and try again.", 401)
 
-    label = settings.break_glass_username
     role = settings.oidc_required_role
     token = staff.create_session(db, f"break-glass:{label}", label, "Break-glass administrator", [role])
     db.add(StaffLoginAttempt(address_hash=address_hash, succeeded=True, totp_counter=accepted_counter))
-    ts.audit(db, f"break-glass:{label}", "staff.break_glass.login", None, {"method": "password+totp" if settings.break_glass_requires_totp else "password"})
+    ts.audit(db, f"break-glass:{label}", "staff.break_glass.login", None, {"method": "password+totp" if totp_used else "password"})
     try:
         db.commit()
     except IntegrityError as e:

@@ -12,9 +12,9 @@ SCRYPT_P = 1
 SCRYPT_BYTES = 32
 
 
-def hash_password(password: str) -> str:
-    if len(password) < 16 or len(password) > 1024:
-        raise ValueError("password must be between 16 and 1024 characters")
+def hash_password(password: str, min_length: int = 16) -> str:
+    if len(password) < min_length or len(password) > 1024:
+        raise ValueError(f"password must be between {min_length} and 1024 characters")
     salt = secrets.token_bytes(16)
     digest = hashlib.scrypt(password.encode(), salt=salt, n=SCRYPT_N, r=SCRYPT_R, p=SCRYPT_P,
                             maxmem=64 * 1024 * 1024, dklen=SCRYPT_BYTES)

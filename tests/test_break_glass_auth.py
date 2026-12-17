@@ -126,3 +126,26 @@ def test_login_shows_break_glass_if_zitadel_config_is_missing(client, browser, m
     assert response.status_code == 503
     assert "Zitadel sign-in is not configured" in response.text
     assert "/auth/break-glass" in response.text
+
+
+def test_local_user_logs_in_with_password_only(client, browser, monkeypatch):
+    from app.models import StaffLocalUser
+    settings = get_settings()
+    monkeypatch.setattr(settings, "local_login_enabled", True)
+    with database.SessionLocal() as db:
+        db.add(StaffLocalUser(username="justice", password_hash=hash_password("my chosen password", min_length=12)))
+        db.commit()
+    page = browser.get("/auth/break-glass")
+    assert page.status_code == 200 and "Authenticator code" not in page.text
+    bad = browser.post("/auth/break-glass", data={"csrf": form_token(page), "username": "justice", "password": "wrong"},
+                       follow_redirects=False)
+    assert bad.status_code == 401
+    page = browser.get("/auth/break-glass")
+    ok = browser.post("/auth/break-glass", data={"csrf": form_token(page), "username": "justice",
+                                                  "password": "my chosen password"}, follow_redirects=False)
+    assert ok.status_code == 303 and ok.headers["location"] == "/ui"
+    assert browser.get("/ui").status_code == 200
+    unknown = browser.get("/auth/break-glass")
+    nope = browser.post("/auth/break-glass", data={"csrf": form_token(unknown), "username": "ghost",
+                                                    "password": "my chosen password"}, follow_redirects=False)
+    assert nope.status_code == 401

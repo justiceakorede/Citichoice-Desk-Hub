@@ -19,6 +19,7 @@ services:
       OIDC_POST_LOGOUT_URI: ${OIDC_POST_LOGOUT_URI}
       OIDC_PROJECT_ID: ${OIDC_PROJECT_ID}
       OIDC_REQUIRED_ROLE: ${OIDC_REQUIRED_ROLE:-administrator}
+      LOCAL_LOGIN_ENABLED: ${LOCAL_LOGIN_ENABLED:-true}   # username/password login from `create-local-user`; set false once Zitadel is live
       BREAK_GLASS_USERNAME: ${BREAK_GLASS_USERNAME:-}
       BREAK_GLASS_PASSWORD_HASH: ${BREAK_GLASS_PASSWORD_HASH:-}
       BREAK_GLASS_TOTP_SECRET: ${BREAK_GLASS_TOTP_SECRET:-}

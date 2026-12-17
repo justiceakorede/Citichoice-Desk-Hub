@@ -1,6 +1,8 @@
 """python -m app.cli <command>
   create-key NAME --scope admin|internal [--tenant ID_OR_SLUG ...] [--ip 1.2.3.4 ...] [--days 365]
       internal keys MUST be bound to at least one tenant; admin keys are staff keys and are never bound
+  create-local-user USERNAME   prompt for a password and save the staff login in the database (re-run to change the password)
+  delete-local-user USERNAME | list-local-users
   break-glass-setup USERNAME   generate password-hash and TOTP secrets for the emergency staff login
   expire-reservations   release holds that never got an outcome (run every 5 minutes)
   list-keys         show API keys (name, scope, tenants, expiry, revoked); never the secret
@@ -86,6 +88,9 @@ def main():
     wi = sub.add_parser("wisecp-invoice"); wi.add_argument("invoice_id")
     ti = sub.add_parser("topup-invoice"); ti.add_argument("invoice_id")
     ec = sub.add_parser("enable-currencies"); ec.add_argument("codes", nargs="+")
+    clu = sub.add_parser("create-local-user"); clu.add_argument("username")
+    dlu = sub.add_parser("delete-local-user"); dlu.add_argument("username")
+    sub.add_parser("list-local-users")
     bg = sub.add_parser("break-glass-setup"); bg.add_argument("username"); bg.add_argument("--no-2fa", action="store_true", help="password-only login (no authenticator code)")
     a = p.parse_args()
 
@@ -117,6 +122,43 @@ def main():
             print("Enroll the URI in an authenticator app, deploy the secrets, then delete this terminal output.")
         else:
             print("2FA disabled: leave BREAK_GLASS_TOTP_SECRET unset. Deploy the secrets, then delete this terminal output.")
+        return
+
+    if a.cmd in ("create-local-user", "delete-local-user", "list-local-users"):
+        import getpass
+        from .auth.break_glass import hash_password
+        from .models import StaffLocalUser, now as _now
+        st = get_settings()
+        database.configure(st.effective_database_url)
+        with database.SessionLocal() as db:
+            if a.cmd == "list-local-users":
+                for u in db.scalars(select(StaffLocalUser).order_by(StaffLocalUser.username)):
+                    print(u.username)
+                return
+            if a.cmd == "delete-local-user":
+                row = db.get(StaffLocalUser, a.username)
+                if not row:
+                    raise SystemExit("no such user")
+                db.delete(row); db.commit()
+                print(f"deleted {a.username}")
+                return
+            if not a.username or len(a.username) > 88 or any(c.isspace() for c in a.username):
+                raise SystemExit("username must be 1-88 characters with no whitespace")
+            password = getpass.getpass("Password (12+ characters): ")
+            if password != getpass.getpass("Confirm password: "):
+                raise SystemExit("passwords did not match")
+            try:
+                password_hash = hash_password(password, min_length=12)
+            except ValueError as e:
+                raise SystemExit(str(e))
+            row = db.get(StaffLocalUser, a.username)
+            if row:
+                row.password_hash, row.updated_at = password_hash, _now()
+                print(f"password updated for {a.username}")
+            else:
+                db.add(StaffLocalUser(username=a.username, password_hash=password_hash))
+                print(f"created {a.username}")
+            db.commit()
         return
 
     st = get_settings()

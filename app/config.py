@@ -26,6 +26,7 @@ class Settings(BaseSettings):
     break_glass_username: str = ""
     break_glass_password_hash: str = ""
     break_glass_totp_secret: str = ""
+    local_login_enabled: bool = False    # staff sign-in with a username/password stored in the database (see `create-local-user`)
     staff_ui_host: str = ""              # deskhub.citichoice.net: serves /ui and /auth only
     api_host: str = ""                   # hub.citichoice.net: serves /admin, /internal, /healthz only
     session_idle_minutes: int = 30
@@ -133,7 +134,7 @@ class Settings(BaseSettings):
             oidc_values = (self.oidc_issuer, self.oidc_client_id, self.oidc_client_secret,
                            self.oidc_redirect_uri, self.oidc_project_id)
             if not all(oidc_values) and not self.break_glass_enabled:
-                problems.append("OIDC_ISSUER, OIDC_CLIENT_ID, OIDC_CLIENT_SECRET, OIDC_REDIRECT_URI and OIDC_PROJECT_ID are required unless break-glass login is configured")
+                problems.append("OIDC_ISSUER, OIDC_CLIENT_ID, OIDC_CLIENT_SECRET, OIDC_REDIRECT_URI and OIDC_PROJECT_ID are required unless break-glass or local login is configured")
             if self.oidc_issuer and not self.oidc_issuer.startswith("https://"):
                 problems.append("OIDC_ISSUER must be https")
             if self.oidc_redirect_uri and self.staff_ui_host and not self.oidc_redirect_uri.startswith(f"https://{self.staff_ui_host}/"):
@@ -155,7 +156,7 @@ class Settings(BaseSettings):
 
     @property
     def break_glass_enabled(self) -> bool:
-        return bool(self.break_glass_username and self.break_glass_password_hash)
+        return bool(self.local_login_enabled or (self.break_glass_username and self.break_glass_password_hash))
 
     @property
     def break_glass_requires_totp(self) -> bool:
