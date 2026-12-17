@@ -23,6 +23,9 @@ class Settings(BaseSettings):
     oidc_project_id: str = ""            # Zitadel project that holds the role
     oidc_required_role: str = "administrator"
     oidc_role_claim: str = ""            # default: urn:zitadel:iam:org:project:{project_id}:roles (plus the generic one)
+    break_glass_username: str = ""
+    break_glass_password_hash: str = ""
+    break_glass_totp_secret: str = ""
     staff_ui_host: str = ""              # deskhub.citichoice.net: serves /ui and /auth only
     api_host: str = ""                   # hub.citichoice.net: serves /admin, /internal, /healthz only
     session_idle_minutes: int = 30
@@ -111,6 +114,19 @@ class Settings(BaseSettings):
                      "staff_ui_host", "api_host"):
             if not getattr(self, name):
                 problems.append(f"{name.upper()} is required in production")
+        recovery_values = (self.break_glass_username, self.break_glass_password_hash, self.break_glass_totp_secret)
+        if any(recovery_values) and not all(recovery_values):
+            problems.append("BREAK_GLASS_USERNAME, BREAK_GLASS_PASSWORD_HASH and BREAK_GLASS_TOTP_SECRET must all be set together")
+        if all(recovery_values):
+            from .auth.break_glass import decode_totp_secret, valid_password_hash
+            if len(self.break_glass_username) > 88:
+                problems.append("BREAK_GLASS_USERNAME must be at most 88 characters")
+            if not valid_password_hash(self.break_glass_password_hash):
+                problems.append("BREAK_GLASS_PASSWORD_HASH must be a supported scrypt hash")
+            try:
+                decode_totp_secret(self.break_glass_totp_secret)
+            except ValueError:
+                problems.append("BREAK_GLASS_TOTP_SECRET must be a valid base32 secret of at least 160 bits")
         if self.oidc_issuer and not self.oidc_issuer.startswith("https://"):
             problems.append("OIDC_ISSUER must be https")
         if self.oidc_redirect_uri and self.staff_ui_host and not self.oidc_redirect_uri.startswith(f"https://{self.staff_ui_host}/"):
@@ -129,6 +145,10 @@ class Settings(BaseSettings):
         if self.env == "production":
             raise RuntimeError("DATABASE_URL is required")
         return "sqlite:///./dev.db"   # development convenience only, never production
+
+    @property
+    def break_glass_enabled(self) -> bool:
+        return bool(self.break_glass_username and self.break_glass_password_hash and self.break_glass_totp_secret)
 
 
 @lru_cache

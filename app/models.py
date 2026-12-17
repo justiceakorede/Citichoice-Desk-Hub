@@ -509,6 +509,16 @@ class StaffSession(Base):
     revoked: Mapped[bool] = mapped_column(Boolean, default=False)
 
 
+class StaffLoginAttempt(Base):
+    __tablename__ = "staff_login_attempts"
+    __table_args__ = (UniqueConstraint("totp_counter", name="uq_staff_login_totp_counter"),)
+    id: Mapped[str] = mapped_column(String(32), primary_key=True, default=uid)
+    address_hash: Mapped[str] = mapped_column(String(64), index=True)
+    succeeded: Mapped[bool] = mapped_column(Boolean, nullable=False)
+    totp_counter: Mapped[int | None] = mapped_column(Integer)
+    occurred_at: Mapped[dt.datetime] = mapped_column(DateTime(timezone=True), default=now, index=True)
+
+
 # ---- append-only guarantees, enforced by the database itself --------------------------------------------------
 # Pricing snapshots and FX observations can never be changed or removed; rate-card amounts and windows' starts are
 # frozen (only the closing date and the active flag may move). Staff tooling and bugs alike hit the same wall.

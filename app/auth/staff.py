@@ -14,6 +14,7 @@ from ..models import StaffSession, now
 
 COOKIE = "__Host-deskhub_session"
 LOGIN_COOKIE = "__Host-deskhub_login"
+BREAK_GLASS_COOKIE = "__Host-deskhub_breakglass"
 
 
 class StaffUser(str):

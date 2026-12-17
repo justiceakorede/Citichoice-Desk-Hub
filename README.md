@@ -8,6 +8,7 @@ Staff sign in with Zitadel; WiseCP and n8n talk to it through scoped API keys.
 | `docs/SETUP.md` | first-time setup and deployment, step by step |
 | `docs/OPERATIONS.md` | running it: checks, backups, upgrades, incidents |
 | `docs/ZITADEL_LIVE_CHECKLIST.md` | proving staff sign-in works against your real Zitadel |
+| `docs/SSO_NOTES.md` | staff authentication notes and optional emergency sign-in |
 | `docs/WISECP_AUDIT.md` | what we verified about WiseCP payments and currencies, and the top-up contract |
 | `docs/DECISIONS.md` | why things are the way they are |
 | `docs/IMPLEMENTATION_STATUS.md` | what is built, what is tested, what is NOT done |

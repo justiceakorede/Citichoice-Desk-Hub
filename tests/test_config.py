@@ -36,3 +36,15 @@ def test_production_has_no_sqlite_fallback():
 
 def test_customer_api_is_off_by_default():
     assert prod().customer_api_enabled is False
+
+
+def test_break_glass_must_be_fully_configured_in_production():
+    with pytest.raises(RuntimeError, match="must all be set together"):
+        prod(break_glass_username="admin").validate_for_runtime()
+
+
+def test_valid_break_glass_config_is_optional_and_accepted():
+    from app.auth.break_glass import hash_password
+    values = dict(break_glass_username="admin", break_glass_password_hash=hash_password("a very long secure password"),
+                  break_glass_totp_secret="GEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQ")
+    prod(**values).validate_for_runtime()
