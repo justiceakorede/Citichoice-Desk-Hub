@@ -50,6 +50,9 @@ Last updated: after Phase 3.8. NOT production-ready.
 ## Next
 3.9 reconciliation (including actual-vs-estimated cost). Then Phase 4 (WiseCP top-up integration, per docs/WISECP_AUDIT.md).
 
+## Optional break-glass staff login
+Zitadel outages can be handled with a separate, environment-configured admin credential at `/auth/break-glass`: scrypt password hash plus TOTP, persistent failure throttling, one-time-code replay protection, and audit records. It uses the normal staff session and role checks. Disabled unless all three `BREAK_GLASS_*` secrets are set. Migration 0016 stores attempts; setup steps are in `docs/SSO_NOTES.md`. Focused auth/config tests pass; no live deployment has been exercised.
+
 ## Added after Phase 3.8: customer stats and WiseCP top-ups (NOT RUN, NOT VERIFIED LIVE)
 Written in a sandbox with no Python dependencies and no network. `python -m pytest` has NOT been run on any of this, including the
 new `tests/test_stats_topups.py`. Run the whole suite first and fix whatever it finds.

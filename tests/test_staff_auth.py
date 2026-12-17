@@ -366,3 +366,5 @@ def test_security_headers_on_staff_pages(client, staff_client):
     r = staff_client.get("/ui")
     assert r.headers["x-frame-options"] == "DENY" and r.headers["x-content-type-options"] == "nosniff"
     assert r.headers["cache-control"] == "no-store" and "frame-ancestors 'none'" in r.headers["content-security-policy"]
+    assert "style-src 'unsafe-inline'" in r.headers["content-security-policy"]
+    assert "--accent:#D6336C" in r.text and '<span class="brand">Desk</span>' in r.text

@@ -1,6 +1,7 @@
 """python -m app.cli <command>
   create-key NAME --scope admin|internal [--tenant ID_OR_SLUG ...] [--ip 1.2.3.4 ...] [--days 365]
       internal keys MUST be bound to at least one tenant; admin keys are staff keys and are never bound
+  break-glass-setup USERNAME   generate password-hash and TOTP secrets for the emergency staff login
   expire-reservations   release holds that never got an outcome (run every 5 minutes)
   list-keys         show API keys (name, scope, tenants, expiry, revoked); never the secret
   revoke-key NAME   revoke an API key immediately
@@ -85,7 +86,35 @@ def main():
     wi = sub.add_parser("wisecp-invoice"); wi.add_argument("invoice_id")
     ti = sub.add_parser("topup-invoice"); ti.add_argument("invoice_id")
     ec = sub.add_parser("enable-currencies"); ec.add_argument("codes", nargs="+")
+    bg = sub.add_parser("break-glass-setup"); bg.add_argument("username")
     a = p.parse_args()
+
+    if a.cmd == "break-glass-setup":
+        import base64
+        import getpass
+        import secrets as secure_random
+        from urllib.parse import quote
+        from .auth.break_glass import hash_password
+
+        if not a.username or len(a.username) > 88 or any(c.isspace() for c in a.username):
+            raise SystemExit("username must be 1-88 characters with no whitespace")
+        password = getpass.getpass("Emergency password (16+ characters): ")
+        confirmation = getpass.getpass("Confirm password: ")
+        if password != confirmation:
+            raise SystemExit("passwords did not match")
+        try:
+            password_hash = hash_password(password)
+        except ValueError as e:
+            raise SystemExit(str(e))
+        totp_secret = base64.b32encode(secure_random.token_bytes(20)).decode().rstrip("=")
+        label = quote(f"Citichoice Desk Hub:{a.username}", safe="")
+        print("Set these values as protected deployment secrets (shown once):")
+        print(f"BREAK_GLASS_USERNAME={a.username}")
+        print(f"BREAK_GLASS_PASSWORD_HASH={password_hash}")
+        print(f"BREAK_GLASS_TOTP_SECRET={totp_secret}")
+        print(f"Authenticator setup URI: otpauth://totp/{label}?secret={totp_secret}&issuer=Citichoice%20Desk%20Hub")
+        print("Enroll the URI in an authenticator app, deploy the secrets, then delete this terminal output.")
+        return
 
     st = get_settings()
     st.validate_for_runtime()
