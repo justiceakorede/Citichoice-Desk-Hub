@@ -115,3 +115,14 @@ def test_oidc_outage_page_links_to_enabled_fallback(client, browser, monkeypatch
         app.dependency_overrides.pop(get_oidc, None)
     assert response.status_code == 503
     assert "/auth/break-glass" in response.text
+
+
+def test_login_shows_break_glass_if_zitadel_config_is_missing(client, browser, monkeypatch):
+    configure(monkeypatch)
+    settings = get_settings()
+    for name in ("oidc_issuer", "oidc_client_id", "oidc_client_secret", "oidc_redirect_uri", "oidc_project_id"):
+        monkeypatch.setattr(settings, name, "")
+    response = browser.get("/auth/login")
+    assert response.status_code == 503
+    assert "Zitadel sign-in is not configured" in response.text
+    assert "/auth/break-glass" in response.text

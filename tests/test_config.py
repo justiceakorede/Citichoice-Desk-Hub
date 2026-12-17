@@ -48,3 +48,10 @@ def test_valid_break_glass_config_is_optional_and_accepted():
     values = dict(break_glass_username="admin", break_glass_password_hash=hash_password("a very long secure password"),
                   break_glass_totp_secret="GEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQ")
     prod(**values).validate_for_runtime()
+
+
+def test_valid_break_glass_allows_production_without_zitadel_client_config():
+    from app.auth.break_glass import hash_password
+    prod(oidc_issuer="", oidc_client_id="", oidc_client_secret="", oidc_redirect_uri="", oidc_project_id="",
+         break_glass_username="admin", break_glass_password_hash=hash_password("a very long secure password"),
+         break_glass_totp_secret="GEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQ").validate_for_runtime()

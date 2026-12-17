@@ -118,6 +118,12 @@ def _record_failed_login(db: Session, address_hash: str, reason: str) -> None:
 
 @router.get("/login")
 def login(next: str | None = None, oidc: OidcClient = Depends(get_oidc)):
+    settings = get_settings()
+    if not all((settings.oidc_issuer, settings.oidc_client_id, settings.oidc_client_secret,
+                settings.oidc_redirect_uri, settings.oidc_project_id)):
+        fallback = ("<p><a href='/auth/break-glass'>Use emergency staff sign-in</a></p>"
+                    if settings.break_glass_enabled else "")
+        return HTMLResponse(_auth_page("Sign-in unavailable", "Zitadel sign-in is not configured.", fallback), 503)
     state, nonce = secrets.token_urlsafe(24), secrets.token_urlsafe(24)
     verifier, challenge = pkce_pair()
     try:
@@ -125,7 +131,7 @@ def login(next: str | None = None, oidc: OidcClient = Depends(get_oidc)):
     except OidcError as e:
         log.error("oidc discovery problem: %s", e)
         fallback = ("<p><a href='/auth/break-glass'>Use emergency staff sign-in</a></p>"
-                    if get_settings().break_glass_enabled else "")
+                    if settings.break_glass_enabled else "")
         return HTMLResponse(_auth_page("Sign-in unavailable", "The identity provider could not be reached.", fallback), 503)
     r = RedirectResponse(url, status_code=303)
     _set(r, staff.LOGIN_COOKIE, _login_serializer().dumps({"s": state, "n": nonce, "v": verifier, "next": _safe_next(next)}), 600)

@@ -110,8 +110,7 @@ class Settings(BaseSettings):
             problems.append("DATABASE_URL must be PostgreSQL in production")
         if len(self.secret_key) < 32:
             problems.append("SECRET_KEY must be at least 32 characters")
-        for name in ("oidc_issuer", "oidc_client_id", "oidc_client_secret", "oidc_redirect_uri", "oidc_project_id",
-                     "staff_ui_host", "api_host"):
+        for name in ("staff_ui_host", "api_host"):
             if not getattr(self, name):
                 problems.append(f"{name.upper()} is required in production")
         recovery_values = (self.break_glass_username, self.break_glass_password_hash, self.break_glass_totp_secret)
@@ -127,6 +126,10 @@ class Settings(BaseSettings):
                 decode_totp_secret(self.break_glass_totp_secret)
             except ValueError:
                 problems.append("BREAK_GLASS_TOTP_SECRET must be a valid base32 secret of at least 160 bits")
+        oidc_values = (self.oidc_issuer, self.oidc_client_id, self.oidc_client_secret,
+                       self.oidc_redirect_uri, self.oidc_project_id)
+        if not all(oidc_values) and not self.break_glass_enabled:
+            problems.append("OIDC_ISSUER, OIDC_CLIENT_ID, OIDC_CLIENT_SECRET, OIDC_REDIRECT_URI and OIDC_PROJECT_ID are required unless break-glass login is configured")
         if self.oidc_issuer and not self.oidc_issuer.startswith("https://"):
             problems.append("OIDC_ISSUER must be https")
         if self.oidc_redirect_uri and self.staff_ui_host and not self.oidc_redirect_uri.startswith(f"https://{self.staff_ui_host}/"):
