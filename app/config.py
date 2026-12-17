@@ -101,7 +101,7 @@ class Settings(BaseSettings):
     trusted_proxy_hops: int = 1          # Traefik (Coolify) = 1; Cloudflare + Traefik = 2
 
 
-    def validate_for_runtime(self) -> None:
+    def validate_for_runtime(self, require_staff_auth: bool = True) -> None:
         """Refuse to boot production with weak or missing configuration."""
         if self.env != "production":
             return
@@ -110,32 +110,33 @@ class Settings(BaseSettings):
             problems.append("DATABASE_URL must be PostgreSQL in production")
         if len(self.secret_key) < 32:
             problems.append("SECRET_KEY must be at least 32 characters")
-        for name in ("staff_ui_host", "api_host"):
-            if not getattr(self, name):
-                problems.append(f"{name.upper()} is required in production")
-        recovery_values = (self.break_glass_username, self.break_glass_password_hash, self.break_glass_totp_secret)
-        if any(recovery_values) and not all(recovery_values):
-            problems.append("BREAK_GLASS_USERNAME, BREAK_GLASS_PASSWORD_HASH and BREAK_GLASS_TOTP_SECRET must all be set together")
-        if all(recovery_values):
-            from .auth.break_glass import decode_totp_secret, valid_password_hash
-            if len(self.break_glass_username) > 88:
-                problems.append("BREAK_GLASS_USERNAME must be at most 88 characters")
-            if not valid_password_hash(self.break_glass_password_hash):
-                problems.append("BREAK_GLASS_PASSWORD_HASH must be a supported scrypt hash")
-            try:
-                decode_totp_secret(self.break_glass_totp_secret)
-            except ValueError:
-                problems.append("BREAK_GLASS_TOTP_SECRET must be a valid base32 secret of at least 160 bits")
-        oidc_values = (self.oidc_issuer, self.oidc_client_id, self.oidc_client_secret,
-                       self.oidc_redirect_uri, self.oidc_project_id)
-        if not all(oidc_values) and not self.break_glass_enabled:
-            problems.append("OIDC_ISSUER, OIDC_CLIENT_ID, OIDC_CLIENT_SECRET, OIDC_REDIRECT_URI and OIDC_PROJECT_ID are required unless break-glass login is configured")
-        if self.oidc_issuer and not self.oidc_issuer.startswith("https://"):
-            problems.append("OIDC_ISSUER must be https")
-        if self.oidc_redirect_uri and self.staff_ui_host and not self.oidc_redirect_uri.startswith(f"https://{self.staff_ui_host}/"):
-            problems.append("OIDC_REDIRECT_URI must be on STAFF_UI_HOST over https")
-        if self.staff_ui_host and self.staff_ui_host == self.api_host:
-            problems.append("STAFF_UI_HOST and API_HOST must differ")
+        if require_staff_auth:
+            for name in ("staff_ui_host", "api_host"):
+                if not getattr(self, name):
+                    problems.append(f"{name.upper()} is required in production")
+            recovery_values = (self.break_glass_username, self.break_glass_password_hash, self.break_glass_totp_secret)
+            if any(recovery_values) and not all(recovery_values):
+                problems.append("BREAK_GLASS_USERNAME, BREAK_GLASS_PASSWORD_HASH and BREAK_GLASS_TOTP_SECRET must all be set together")
+            if all(recovery_values):
+                from .auth.break_glass import decode_totp_secret, valid_password_hash
+                if len(self.break_glass_username) > 88:
+                    problems.append("BREAK_GLASS_USERNAME must be at most 88 characters")
+                if not valid_password_hash(self.break_glass_password_hash):
+                    problems.append("BREAK_GLASS_PASSWORD_HASH must be a supported scrypt hash")
+                try:
+                    decode_totp_secret(self.break_glass_totp_secret)
+                except ValueError:
+                    problems.append("BREAK_GLASS_TOTP_SECRET must be a valid base32 secret of at least 160 bits")
+            oidc_values = (self.oidc_issuer, self.oidc_client_id, self.oidc_client_secret,
+                           self.oidc_redirect_uri, self.oidc_project_id)
+            if not all(oidc_values) and not self.break_glass_enabled:
+                problems.append("OIDC_ISSUER, OIDC_CLIENT_ID, OIDC_CLIENT_SECRET, OIDC_REDIRECT_URI and OIDC_PROJECT_ID are required unless break-glass login is configured")
+            if self.oidc_issuer and not self.oidc_issuer.startswith("https://"):
+                problems.append("OIDC_ISSUER must be https")
+            if self.oidc_redirect_uri and self.staff_ui_host and not self.oidc_redirect_uri.startswith(f"https://{self.staff_ui_host}/"):
+                problems.append("OIDC_REDIRECT_URI must be on STAFF_UI_HOST over https")
+            if self.staff_ui_host and self.staff_ui_host == self.api_host:
+                problems.append("STAFF_UI_HOST and API_HOST must differ")
         if not self.chatwoot_url or not self.chatwoot_platform_token:
             problems.append("CHATWOOT_URL and CHATWOOT_PLATFORM_TOKEN are required")
         if problems:

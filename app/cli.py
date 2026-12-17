@@ -117,7 +117,7 @@ def main():
         return
 
     st = get_settings()
-    st.validate_for_runtime()
+    st.validate_for_runtime(require_staff_auth=a.cmd != "worker")
     database.configure(st.effective_database_url)
     if st.env == "development":
         Base.metadata.create_all(database.engine)
