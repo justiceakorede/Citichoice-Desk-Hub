@@ -66,6 +66,9 @@ class FakeChatwoot:
     def add_user(self, account_id, user_id, role="administrator"):
         return self._do("add_user", lambda: None, account_id, user_id)
 
+    def set_user_password(self, user_id, password):
+        return self._do("set_user_password", lambda: None, user_id)      # the password itself is deliberately not recorded
+
     def login_link(self, user_id):
         return f"https://desk.test/login/{user_id}/one-time-secret"
 

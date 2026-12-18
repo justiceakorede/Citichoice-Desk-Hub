@@ -88,7 +88,7 @@ def _execute(db: Session, r: AdjustmentRequest) -> None:
         raise AdjustmentError("currency_mismatch", str(e))
 
 
-def decide(db: Session, request_id: str, actor: str, approve: bool, note: str | None = None) -> AdjustmentRequest:
+def decide(db: Session, request_id: str, actor: str, approve: bool, note: str | None = None, allow_self: bool = False) -> AdjustmentRequest:
     r = db.execute(select(AdjustmentRequest).where(AdjustmentRequest.id == request_id).with_for_update()
                    .execution_options(populate_existing=True)).scalar_one_or_none()
     if r is None:
@@ -97,7 +97,7 @@ def decide(db: Session, request_id: str, actor: str, approve: bool, note: str | 
         raise AdjustmentError("not_pending", f"this request is already {r.status}")
     if approve:
         own = actor == r.requested_by
-        if own and r.amount_micro > self_approval_limit_micro(db, r.currency):
+        if own and not allow_self and r.amount_micro > self_approval_limit_micro(db, r.currency):
             why = ""
             if get_settings().adjustment_self_approval_limit_usd > 0 and self_approval_limit_micro(db, r.currency) == 0:
                 why = (f" (your self-approval limit is set, but the exchange rate for {r.currency} is missing or older than "

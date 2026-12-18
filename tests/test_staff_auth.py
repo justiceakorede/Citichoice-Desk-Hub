@@ -275,7 +275,7 @@ UI_ROUTES = [("GET", "/ui"), ("GET", "/ui/rates"), ("GET", "/ui/audit"), ("GET",
              ("POST", "/ui/rates"), ("POST", "/ui/fx"), ("POST", "/auth/logout"),
              ("GET", "/ui/tenants/new"), ("POST", "/ui/tenants"), ("POST", "/ui/tenants/x/add-funds"), ("POST", "/ui/tenants/x/plan"),
              ("POST", "/ui/tenants/x/wisecp-link"), ("POST", "/ui/tenants/x/cancel"), ("POST", "/ui/tenants/x/credit-limit"),
-             ("POST", "/ui/tenants/x/sign-in-link")]
+             ("POST", "/ui/tenants/x/sign-in-link"), ("POST", "/ui/tenants/x/owner-password")]
 
 
 @pytest.mark.parametrize("method,path", UI_ROUTES)
@@ -370,4 +370,4 @@ def test_security_headers_on_staff_pages(client, staff_client):
     assert r.headers["x-frame-options"] == "DENY" and r.headers["x-content-type-options"] == "nosniff"
     assert r.headers["cache-control"] == "no-store" and "frame-ancestors 'none'" in r.headers["content-security-policy"]
     assert "style-src 'unsafe-inline'" in r.headers["content-security-policy"]
-    assert "--accent:#D6336C" in r.text and '<span class="brand">Desk</span>' in r.text
+    assert "--accent:#D6336C" in r.text and 'aria-label="Citichoice Desk"' in r.text and "<svg" in r.text

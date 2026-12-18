@@ -26,6 +26,7 @@ class Settings(BaseSettings):
     break_glass_username: str = ""
     break_glass_password_hash: str = ""
     break_glass_totp_secret: str = ""
+    break_glass_self_approval: bool = False   # lets the break-glass/local administrator approve their own adjustment requests (turn off once Zitadel is live)
     local_login_enabled: bool = False    # staff sign-in with a username/password stored in the database (see `create-local-user`)
     staff_ui_host: str = ""              # deskhub.citichoice.net: serves /ui and /auth only
     api_host: str = ""                   # hub.citichoice.net: serves /admin, /internal, /healthz only

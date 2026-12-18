@@ -21,6 +21,8 @@ from ..security import client_ip
 from ..services import tenants as ts
 
 _DUMMY_HASH = hash_password("dummy-password-for-timing-only")
+from .. import branding
+
 router = APIRouter(prefix="/auth")
 log = logging.getLogger("hub.auth")
 
@@ -36,7 +38,7 @@ PAGE = ("<!doctype html><html lang='en'><meta charset='utf-8'><meta name='viewpo
         "a{color:var(--brand);font-weight:700;text-decoration:none}a:hover{text-decoration:underline}"
         "button{min-height:40px;padding:0 16px;border:0;border-radius:10px;background:var(--brand);color:#fff;"
         "font:700 14px/1.2 'Plus Jakarta Sans',ui-sans-serif,system-ui,sans-serif}"
-        "</style><body><main class='panel'><div class='brand'>Citichoice <span>Desk</span></div>"
+        "</style><body><main class='panel'><div class='brand'>" + branding.logo_svg(44) + "</div>"
         "<h1>@@heading@@</h1><p>@@message@@</p>@@actions@@</main></body></html>")
 
 
@@ -86,7 +88,7 @@ def _break_glass_page(message: str = "", status: int = 200) -> HTMLResponse:
             "button{width:100%;height:42px;margin-top:20px;border:0;border-radius:10px;background:var(--brand);color:#fff;"
             "font:700 14px/1.2 'Plus Jakarta Sans',ui-sans-serif,system-ui,sans-serif;cursor:pointer}"
             ".notice{padding:10px 12px;border-radius:10px;background:var(--soft);color:var(--brand);font-weight:600}"
-            "</style><body><main class='panel'><div class='brand'>Citichoice <span>Desk</span></div>"
+            "</style><body><main class='panel'><div class='brand'>" + branding.logo_svg(44) + "</div>"
             "<h1>Emergency staff sign-in</h1>"
             "<p>Use this only when Zitadel is unavailable. Access is logged and rate-limited.</p>"
             f"{notice}<form method='post' action='/auth/break-glass'>"

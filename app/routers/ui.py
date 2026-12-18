@@ -11,7 +11,7 @@ from jinja2 import DictLoader, Environment, select_autoescape
 from sqlalchemy import func, or_, select
 from sqlalchemy.orm import Session
 
-from .. import money
+from .. import branding, money
 from ..auth import staff as staff_auth
 from ..config import get_settings
 from ..db import get_db
@@ -54,7 +54,7 @@ header .links a{padding:10px 12px}header .who{margin:6px 12px}header .links form
 @media(max-width:480px){.row{grid-template-columns:1fr}h2{font-size:18px}.card{padding:14px}}
 .kpi{font-size:28px;font-weight:700;letter-spacing:-.025em}.kpi small{font-size:13px;font-weight:500;color:var(--muted)}
 @media(max-width:480px){main{padding-left:12px;padding-right:12px}.card{padding:14px}}
-</style></head><body><header><b>Citichoice <span class="brand">Desk</span></b>{% if staff %}<input type="checkbox" id="navtoggle" class="navtoggle" aria-label="Menu"><label for="navtoggle" class="burger" title="Menu">&#9776;</label>
+</style></head><body><header><a href="/ui" aria-label="Citichoice Desk" style="padding:0;margin-right:8px;display:flex">{{ logo|safe }}</a>{% if staff %}<input type="checkbox" id="navtoggle" class="navtoggle" aria-label="Menu"><label for="navtoggle" class="burger" title="Menu">&#9776;</label>
 <nav class="links"><a href="/ui/overview">Overview</a><a href="/ui">Tenants</a><a href="/ui/plans">Plans</a><a href="/ui/rates">Rates &amp; FX</a><a href="/ui/adjustments">Adjustments</a><a href="/ui/notifications">Notifications</a><a href="/ui/templates">Templates</a><a href="/ui/audit">Audit</a>
 <span class="who">{{ me }}</span><form method="post" action="/auth/logout" style="margin:0"><input type="hidden" name="csrf" value="{{ me_csrf }}"><button class="ghost">Sign out</button></form></nav>{% endif %}</header>
 <main>{% block body %}{% endblock %}</main></body></html>"""
@@ -189,7 +189,14 @@ T_TENANT = """{% extends "base" %}{% block body %}<h2>{{ t.name }} <span class="
 <form method="post" action="/ui/tenants/{{ t.id }}/plan"><input type="hidden" name="csrf" value="{{ csrf }}"><div class="grid2">
 <div><label>Plan</label><select name="plan">{% for p in plans %}<option value="{{ p.code }}" {{ 'selected' if p.code==t.plan }}>{{ p.name }} ({{ p.code }})</option>{% endfor %}</select></div>
 <div><label>Seats</label><input name="seats" inputmode="numeric" placeholder="{{ s.seats.limit }}"></div><div><label>Channels</label><input name="channels" inputmode="numeric" placeholder="{{ s.channels.limit }}"></div>
-<div><label>AI replies / month</label><input name="ai_replies" inputmode="numeric" placeholder="{{ s.ai_replies.limit }}"></div><div><button>Save plan</button></div></div></form></div>
+<div><label>AI replies / month</label><input name="ai_replies" inputmode="numeric" placeholder="{{ s.ai_replies.limit }}"></div></div>
+<p class="muted" style="margin:12px 0 6px"><b>Add-ons</b>: the totals to have from now on (type 0 to remove, blank keeps the current value). Extra = paid add-ons; Free = gifts that are not billed. Limits above are the plan plus these.</p><div class="grid2">
+<div><label>Extra seats</label><input name="extra_seats" inputmode="numeric" placeholder="{{ t.entitlement.extra_seats }}"></div>
+<div><label>Extra channels</label><input name="extra_channels" inputmode="numeric" placeholder="{{ t.entitlement.extra_channels }}"></div>
+<div><label>Extra AI-reply packs (+{{ pack }} replies/month each)</label><input name="extra_ai_packs" inputmode="numeric" placeholder="{{ t.entitlement.extra_ai_packs }}"></div>
+<div><label>Free seats</label><input name="grant_seats" inputmode="numeric" placeholder="{{ t.entitlement.grant_seats }}"></div>
+<div><label>Free channels</label><input name="grant_channels" inputmode="numeric" placeholder="{{ t.entitlement.grant_channels }}"></div>
+<div><button>Save plan and add-ons</button></div></div></form></div>
 <div class="card"><b>WiseCP link</b> <span class="muted">Currently: {{ t.wisecp_service_id or "not linked" }}. Link the WiseCP service ID here before activating that service in WiseCP, and the module adopts this tenant instead of creating a new one.</span>
 <form class="inline" method="post" action="/ui/tenants/{{ t.id }}/wisecp-link"><input type="hidden" name="csrf" value="{{ csrf }}"><input name="wisecp_service_id" value="{{ t.wisecp_service_id or '' }}" placeholder="WiseCP service ID (blank to unlink)" maxlength="64"><button class="ghost">Save link</button></form></div>
 <div class="card">{% if t.status=='active' and t.chatwoot_user_id %}<form class="inline" method="post" action="/ui/tenants/{{ t.id }}/sign-in-link"><input type="hidden" name="csrf" value="{{ csrf }}"><button class="ghost">Get a one-time sign-in link</button></form>{% endif %}
@@ -309,6 +316,7 @@ def _page_params(per: str, page: int, total: int, allowed=("10", "20", "50", "10
 
 
 env.globals["fmt"] = money.format_micro
+env.globals["logo"] = branding.logo_svg(32)
 
 
 def render(name: str, user=None, **ctx) -> HTMLResponse:
@@ -399,7 +407,7 @@ def ui_tenant(tid: str, lpage: int = 1, lper: str = "20", user: str = Depends(st
         led = db.scalars(select(LedgerEntry).where(LedgerEntry.tenant_id == tid).order_by(LedgerEntry.created_at.desc()).offset((lpage - 1) * size).limit(size)).all()
         notes = db.scalars(select(NotificationLog).where(NotificationLog.tenant_id == tid).order_by(NotificationLog.created_at.desc()).limit(8)).all()
         return render("tenant", user, staff=True, t=t, s=ts.summary(db, t), ledger=led, ltotal=ltotal, lper=lper, lpage=lpage, lpages=lpages, notes=notes,
-                      csrf=csrf_token(user), key=uuid.uuid4().hex, plans=_active_plans(db))
+                      csrf=csrf_token(user), key=uuid.uuid4().hex, plans=_active_plans(db), pack=get_settings().ai_pack_size)
     except Exception as e:                                      # a damaged tenant must never lock you out of removing it
         logging.getLogger("deskhub.ui").exception("tenant page failed for %s", tid)
         db.rollback()
@@ -678,11 +686,16 @@ def ui_propose_adjustment(tid: str, kind: str = Form(...), amount: str = Form(""
     return RedirectResponse("/ui/adjustments", status_code=303)
 
 
+def _may_self_approve(user) -> bool:
+    """The break-glass / local-login administrator may approve their own requests while Zitadel is not live."""
+    return bool(get_settings().break_glass_self_approval and str(getattr(user, "sub", "")).startswith("break-glass:"))
+
+
 @router.post("/ui/adjustments/{rid}/approve")
 def ui_approve_adjustment(rid: str, csrf: str = Form(...), user: str = Depends(staff), db: Session = Depends(get_db)):
     check_csrf(user, csrf)
     try:
-        adj_svc.decide(db, rid, str(user), True)
+        adj_svc.decide(db, rid, str(user), True, allow_self=_may_self_approve(user))
     except adj_svc.AdjustmentError as e:
         db.rollback()
         raise _adj_error(e)
@@ -742,14 +755,18 @@ def ui_credit_limit(tid: str, amount: str = Form(...), csrf: str = Form(...), us
 
 @router.post("/ui/tenants/{tid}/plan")
 def ui_tenant_plan(tid: str, plan: str = Form(...), seats: str = Form(""), channels: str = Form(""), ai_replies: str = Form(""),
-                   csrf: str = Form(...), user: str = Depends(staff), db: Session = Depends(get_db)):
+                   extra_seats: str = Form(""), extra_channels: str = Form(""), extra_ai_packs: str = Form(""),
+                   grant_seats: str = Form(""), grant_channels: str = Form(""), csrf: str = Form(...), user: str = Depends(staff), db: Session = Depends(get_db)):
     from ..services import entitlements as ent
     check_csrf(user, csrf)
     t = db.get(Tenant, tid) or (_ for _ in ()).throw(HTTPException(404))
     if t.status in ("cancelled", "terminated"):
         raise HTTPException(409, "tenant is closed")
     change = {"plan": plan.strip(), "seats": _int_or_none(seats, "seats"), "channels": _int_or_none(channels, "channels"),
-              "ai_replies": _int_or_none(ai_replies, "AI replies")}
+              "ai_replies": _int_or_none(ai_replies, "AI replies"),
+              "extra_seats": _int_or_none(extra_seats, "extra seats"), "extra_channels": _int_or_none(extra_channels, "extra channels"),
+              "extra_ai_packs": _int_or_none(extra_ai_packs, "extra AI packs"), "grant_seats": _int_or_none(grant_seats, "free seats"),
+              "grant_channels": _int_or_none(grant_channels, "free channels")}
     try:
         before, after = ent.apply_change(db, t, change)
     except Exception as e:
