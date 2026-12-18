@@ -136,3 +136,39 @@ def delete_tenant(db, t, actor: str, confirm: str, purge_history: bool = False) 
             db.execute(text(f"ALTER TABLE {tbl} ENABLE TRIGGER {trg}"))
     db.expunge(t)
     db.flush()
+
+
+class TenantCreateError(Exception):
+    def __init__(self, code: str, message: str, status: int = 422):
+        super().__init__(message)
+        self.code, self.status = code, status
+
+
+def create_tenant(db, actor: str, body) -> tuple:
+    """Shared by the admin API (WiseCP) and the staff UI. `body` is a TenantCreate. Returns (tenant, created)."""
+    from ..models import Currency
+    from . import entitlements as ent
+    from . import jobs
+    existing = None
+    if body.wisecp_service_id:
+        existing = db.scalar(select(Tenant).where(Tenant.wisecp_service_id == body.wisecp_service_id))
+    if existing:
+        if existing.billing_currency != body.billing_currency:       # never silently reinterpret an existing wallet
+            raise TenantCreateError("currency_mismatch", f"tenant is billed in {existing.billing_currency}", 409)
+        return existing, False
+    cur = db.get(Currency, body.billing_currency)
+    if not cur or cur.exponent is None or not cur.billing_enabled:
+        raise TenantCreateError("currency_not_enabled", f"{body.billing_currency} is not enabled for billing")
+    plan = ent.get_plan(db, body.plan)
+    t = Tenant(wisecp_service_id=body.wisecp_service_id or None, name=body.name, slug=slugify(body.name),
+               owner_email=body.owner_email, owner_name=body.owner_name, status="pending", billing_currency=cur.code,
+               chatwoot_account_id=body.chatwoot_account_id, chatwoot_user_id=body.chatwoot_user_id)
+    db.add(t)
+    db.flush()
+    ent.create_entitlement(db, t, plan, body.model_dump())
+    db.add(Wallet(tenant_id=t.id, currency=cur.code, balance_micro=0))
+    jobs.enqueue(db, t.id, "provision_tenant", f"provision:{t.id}", {"create_owner_user": body.create_owner_user})
+    audit(db, actor, "tenant.create", t.id,
+          {"plan": plan.code, "adopted_account": bool(body.chatwoot_account_id), "entitlement": ent.snapshot(t),
+           "wisecp_linked": bool(body.wisecp_service_id)})
+    return t, True

@@ -272,7 +272,10 @@ def test_key_rotation_is_handled(browser, idp):
 # ---------------------------------------------------------------- authorization on the protected server side
 UI_ROUTES = [("GET", "/ui"), ("GET", "/ui/rates"), ("GET", "/ui/audit"), ("GET", "/ui/tenants/x"),
              ("POST", "/ui/tenants/x/adjustments"), ("POST", "/ui/adjustments/x/approve"), ("POST", "/ui/adjustments/x/reject"), ("GET", "/ui/adjustments"), ("POST", "/ui/tenants/x/suspend"), ("POST", "/ui/tenants/x/unsuspend"),
-             ("POST", "/ui/rates"), ("POST", "/ui/fx"), ("POST", "/auth/logout")]
+             ("POST", "/ui/rates"), ("POST", "/ui/fx"), ("POST", "/auth/logout"),
+             ("GET", "/ui/tenants/new"), ("POST", "/ui/tenants"), ("POST", "/ui/tenants/x/add-funds"), ("POST", "/ui/tenants/x/plan"),
+             ("POST", "/ui/tenants/x/wisecp-link"), ("POST", "/ui/tenants/x/cancel"), ("POST", "/ui/tenants/x/credit-limit"),
+             ("POST", "/ui/tenants/x/sign-in-link")]
 
 
 @pytest.mark.parametrize("method,path", UI_ROUTES)

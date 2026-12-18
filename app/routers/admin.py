@@ -71,27 +71,12 @@ def _sync_limits(db: Session, t: Tenant):
 
 @router.post("/tenants")
 def create_tenant(body: TenantCreate, request: Request, db: Session = Depends(get_db)):
-    existing = db.scalar(select(Tenant).where(Tenant.wisecp_service_id == body.wisecp_service_id))
-    if existing:
-        if existing.billing_currency != body.billing_currency:      # never silently reinterpret an existing wallet
-            raise HTTPException(409, {"code": "currency_mismatch", "message": f"tenant is billed in {existing.billing_currency}"})
-        return {"created": False, "tenant": ts.summary(db, existing)}
-    cur = db.get(Currency, body.billing_currency)
-    if not cur or cur.exponent is None or not cur.billing_enabled:
-        raise HTTPException(422, {"code": "currency_not_enabled", "message": f"{body.billing_currency} is not enabled for billing"})
-    plan = ent.get_plan(db, body.plan)
-    t = Tenant(wisecp_service_id=body.wisecp_service_id, name=body.name, slug=ts.slugify(body.name),
-               owner_email=body.owner_email, owner_name=body.owner_name, status="pending", billing_currency=cur.code,
-               chatwoot_account_id=body.chatwoot_account_id, chatwoot_user_id=body.chatwoot_user_id)
-    db.add(t)
-    db.flush()
-    ent.create_entitlement(db, t, plan, body.model_dump())
-    db.add(Wallet(tenant_id=t.id, currency=cur.code, balance_micro=0))
-    jobs.enqueue(db, t.id, "provision_tenant", f"provision:{t.id}", {"create_owner_user": body.create_owner_user})
-    ts.audit(db, request.state.actor, "tenant.create", t.id,
-             {"plan": plan.code, "adopted_account": bool(body.chatwoot_account_id), "entitlement": ent.snapshot(t)})
+    try:
+        t, created = ts.create_tenant(db, request.state.actor, body)
+    except ts.TenantCreateError as e:
+        raise HTTPException(e.status, {"code": e.code, "message": str(e)})
     db.commit()
-    return {"created": True, "tenant": ts.summary(db, t)}
+    return {"created": created, "tenant": ts.summary(db, t)}
 
 
 @router.get("/tenants")

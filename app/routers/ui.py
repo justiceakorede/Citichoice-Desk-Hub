@@ -140,7 +140,23 @@ T_PLANS = """{% extends "base" %}{% block body %}<h2>Plans</h2>
 <div><label>Seats</label><input name="seats" inputmode="numeric"></div><div><label>Channels</label><input name="channels" inputmode="numeric"></div><div><label>AI replies / month</label><input name="ai_replies" inputmode="numeric"></div>
 <div><label>Default markup (x)</label><input name="default_markup" inputmode="decimal"></div><div><button>Create plan</button></div></div></form></div>{% endblock %}"""
 
-T_LIST = """{% extends "base" %}{% block body %}<h2>Tenants</h2>
+T_NEW = """{% extends "base" %}{% block body %}<h2>New tenant</h2>
+<div class="card"><form method="post" action="/ui/tenants"><input type="hidden" name="csrf" value="{{ csrf }}"><div class="grid2">
+<div><label>Business / workspace name</label><input name="name" required maxlength="200"></div>
+<div><label>Owner email</label><input name="owner_email" type="email" required></div>
+<div><label>Owner name</label><input name="owner_name" maxlength="200"></div>
+<div><label>Plan</label><select name="plan" required>{% for p in plans %}<option value="{{ p.code }}">{{ p.name }} ({{ p.code }})</option>{% endfor %}</select></div>
+<div><label>Billing currency (cannot be changed later)</label><select name="billing_currency" required>{% for c in currencies %}<option value="{{ c.code }}" {{ 'selected' if c.code=='NGN' }}>{{ c.code }} - {{ c.name }}</option>{% endfor %}</select></div>
+<div><label>WiseCP service ID (optional, link later)</label><input name="wisecp_service_id" maxlength="64" placeholder="leave blank for now"></div>
+<div><label>Existing Chatwoot account ID (optional)</label><input name="chatwoot_account_id" inputmode="numeric" placeholder="adopt an existing workspace"></div>
+<div><label><input type="checkbox" name="create_owner_user" value="1" checked> Create the owner's Chatwoot login</label></div>
+<div><button>Create tenant</button></div></div>
+<p class="muted">The workspace is created in Chatwoot in the background and the tenant shows as pending until then. Add funds, change limits and link the WiseCP service from the tenant page afterwards.</p></form></div>{% endblock %}"""
+
+T_LINK = """{% extends "base" %}{% block body %}<h2>Sign-in link for {{ t.name }}</h2>
+<div class="card"><p>One-time link to the customer's workspace. It is shown once and is not stored.</p><p><a href="{{ link }}" rel="noopener noreferrer">{{ link }}</a></p><p><a href="/ui/tenants/{{ t.id }}">&laquo; Back to tenant</a></p></div>{% endblock %}"""
+
+T_LIST = """{% extends "base" %}{% block body %}<h2>Tenants <a href="/ui/tenants/new" style="font-size:14px;margin-left:10px">+ New tenant</a></h2>
 <div class="card"><form class="inline" method="get" action="/ui"><input name="q" value="{{ q }}" placeholder="Search name, slug or email" style="min-width:240px">
 <select name="status"><option value="">All statuses</option>{% for st in ('active','suspended','pending','provisioning_failed','cancelling','cancelled','terminated') %}<option value="{{ st }}" {{ 'selected' if st==status }}>{{ st }}</option>{% endfor %}</select>
 <select name="per">{% for o in ('10','20','50','100','all') %}<option value="{{ o }}" {{ 'selected' if o==per }}>{{ 'All' if o=='all' else o ~ ' per page' }}</option>{% endfor %}</select><button class="ghost">Apply</button>
@@ -152,7 +168,7 @@ T_LIST = """{% extends "base" %}{% block body %}<h2>Tenants</h2>
 {% else %}<tr><td colspan="7" class="muted">No tenants match.</td></tr>{% endfor %}</table></div>{% endblock %}"""
 
 T_TENANT = """{% extends "base" %}{% block body %}<h2>{{ t.name }} <span class="pill {{ s.status }}">{{ s.status }}</span></h2>
-<p class="muted">{{ t.owner_email }} &middot; WISECP service {{ t.wisecp_service_id }} &middot; plan {{ t.plan }} &middot; markup {{ t.markup }}x &middot; Chatwoot account {{ t.chatwoot_account_id or '-' }}</p>
+<p class="muted">{{ t.owner_email }} &middot; WiseCP service {{ t.wisecp_service_id or "not linked" }} &middot; plan {{ t.plan }} &middot; markup {{ t.markup }}x &middot; Chatwoot account {{ t.chatwoot_account_id or '-' }}</p>
 <div class="row"><div class="card"><div class="muted">Wallet funds</div><div class="big {{ s.wallet.alert or '' }}">{{ fmt(s.wallet.balance_micro, s.wallet.currency) }}</div>
 <div class="muted">Held for sends: {{ fmt(s.wallet.reserved_micro, s.wallet.currency) }} &middot; Credit limit: {{ s.wallet.credit_limit }}</div>
 {% if s.wallet.receivable_micro %}<div class="critical"><b>Owes: {{ s.wallet.receivable }}</b></div>{% endif %}</div>
@@ -163,6 +179,20 @@ T_TENANT = """{% extends "base" %}{% block body %}<h2>{{ t.name }} <span class="
 <select name="kind"><option value="wallet_credit">Credit funds</option><option value="wallet_debit">Take funds back</option><option value="receivable_writeoff">Write off debt</option><option value="manual_charge">Add a missed charge</option><option value="usage_reversal">Reverse one message charge</option></select>
 <input name="amount" type="text" inputmode="decimal" placeholder="Amount in {{ s.wallet.currency }}"><input name="usage_id" placeholder="Message id (reversal only)">
 <input name="reason" placeholder="Reason" required style="min-width:200px"><input name="evidence" placeholder="Evidence: ticket/invoice/email id" required style="min-width:200px"><button>Submit for approval</button></form></div>
+<h2>Manage</h2>
+<div class="card"><b>Add funds</b> <span class="muted">(recorded in the ledger and audit; clears any debt first)</span>
+<form class="inline" method="post" action="/ui/tenants/{{ t.id }}/add-funds"><input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="key" value="{{ key }}">
+<input name="amount" inputmode="decimal" placeholder="Amount in {{ s.wallet.currency }}" required><input name="reference" placeholder="Note, e.g. bank transfer ref" required style="min-width:240px"><button>Add funds</button></form>
+<form class="inline" method="post" action="/ui/tenants/{{ t.id }}/credit-limit"><input type="hidden" name="csrf" value="{{ csrf }}"><input name="amount" inputmode="decimal" placeholder="Credit limit in {{ s.wallet.currency }} (0 = off)" style="min-width:260px" required><button class="ghost">Set credit limit</button></form></div>
+<div class="card"><b>Plan and limits</b> <span class="muted">(blank limits keep the plan's value; changing the plan clears old overrides)</span>
+<form method="post" action="/ui/tenants/{{ t.id }}/plan"><input type="hidden" name="csrf" value="{{ csrf }}"><div class="grid2">
+<div><label>Plan</label><select name="plan">{% for p in plans %}<option value="{{ p.code }}" {{ 'selected' if p.code==t.plan }}>{{ p.name }} ({{ p.code }})</option>{% endfor %}</select></div>
+<div><label>Seats</label><input name="seats" inputmode="numeric" placeholder="{{ s.seats.limit }}"></div><div><label>Channels</label><input name="channels" inputmode="numeric" placeholder="{{ s.channels.limit }}"></div>
+<div><label>AI replies / month</label><input name="ai_replies" inputmode="numeric" placeholder="{{ s.ai_replies.limit }}"></div><div><button>Save plan</button></div></div></form></div>
+<div class="card"><b>WiseCP link</b> <span class="muted">Currently: {{ t.wisecp_service_id or "not linked" }}. Link the WiseCP service ID here before activating that service in WiseCP, and the module adopts this tenant instead of creating a new one.</span>
+<form class="inline" method="post" action="/ui/tenants/{{ t.id }}/wisecp-link"><input type="hidden" name="csrf" value="{{ csrf }}"><input name="wisecp_service_id" value="{{ t.wisecp_service_id or '' }}" placeholder="WiseCP service ID (blank to unlink)" maxlength="64"><button class="ghost">Save link</button></form></div>
+<div class="card">{% if t.status=='active' and t.chatwoot_user_id %}<form class="inline" method="post" action="/ui/tenants/{{ t.id }}/sign-in-link"><input type="hidden" name="csrf" value="{{ csrf }}"><button class="ghost">Get a one-time sign-in link</button></form>{% endif %}
+{% if t.status in ('pending','active','suspended','provisioning_failed') %}<form class="inline" method="post" action="/ui/tenants/{{ t.id }}/cancel" onsubmit="return confirm('Cancel this tenant? The workspace is locked and the data is kept.')"><input type="hidden" name="csrf" value="{{ csrf }}"><button class="ghost">Cancel subscription (lock, keep data)</button></form>{% endif %}</div>
 <div class="card">
 {% if t.status in ('active','suspended') %}<form class="inline" method="post" action="/ui/tenants/{{ t.id }}/{{ 'unsuspend' if t.status=='suspended' else 'suspend' }}"><input type="hidden" name="csrf" value="{{ csrf }}">
 {% if t.status=='active' %}<select name="mode"><option value="pause_outbound">Pause outbound + AI</option><option value="lock">Lock workspace</option></select><button>Suspend</button>{% else %}<button>Unsuspend</button>{% endif %}</form>{% else %}<p class="muted">Status {{ t.status }}: lifecycle actions are handled through the admin API.</p>{% endif %}</div>
@@ -261,7 +291,7 @@ def _rate_txt(micro) -> str:
     return t or "0"
 
 
-env = Environment(loader=DictLoader({"base": BASE, "list": T_LIST, "tenant": T_TENANT, "rates": T_RATES, "plans": T_PLANS, "overview": T_OVERVIEW, "templates": T_TEMPLATES, "preview": T_PREVIEW, "note": T_NOTE, "notifications": T_NOTES, "tenant_broken": T_BROKEN,
+env = Environment(loader=DictLoader({"base": BASE, "list": T_LIST, "tenant": T_TENANT, "rates": T_RATES, "plans": T_PLANS, "overview": T_OVERVIEW, "templates": T_TEMPLATES, "preview": T_PREVIEW, "note": T_NOTE, "notifications": T_NOTES, "tenant_broken": T_BROKEN, "tenant_new": T_NEW, "signin_link": T_LINK,
                                      "audit": T_AUDIT, "usage": T_USAGE, "adj": T_ADJ}),
                   autoescape=select_autoescape(default=True, default_for_string=True))
 env.filters["rate"] = _rate_txt
@@ -314,6 +344,48 @@ def ui_home(q: str = "", status: str = "", per: str = "20", page: int = 1, user:
     return render("list", user, staff=True, rows=rows, q=qq, status=status, per=per, page=page, pages=pages, total=total)
 
 
+def _active_plans(db):
+    from ..models import Plan
+    return db.scalars(select(Plan).where(Plan.active.is_(True)).order_by(Plan.code)).all()
+
+
+@router.get("/ui/tenants/new", response_class=HTMLResponse)
+def ui_tenant_new(user: str = Depends(staff), db: Session = Depends(get_db)):
+    from ..models import Currency, Plan
+    plans = db.scalars(select(Plan).where(Plan.active.is_(True)).order_by(Plan.code)).all()
+    currencies = db.scalars(select(Currency).where(Currency.billing_enabled.is_(True)).order_by(Currency.code)).all()
+    return render("tenant_new", user, staff=True, plans=plans, currencies=currencies, csrf=csrf_token(user))
+
+
+@router.post("/ui/tenants")
+def ui_tenant_create(name: str = Form(...), owner_email: str = Form(...), owner_name: str = Form(""), plan: str = Form(...),
+                     billing_currency: str = Form(...), wisecp_service_id: str = Form(""), chatwoot_account_id: str = Form(""),
+                     create_owner_user: str = Form(""), csrf: str = Form(...), user: str = Depends(staff), db: Session = Depends(get_db)):
+    from pydantic import ValidationError
+    from ..schemas import TenantCreate
+    check_csrf(user, csrf)
+    try:
+        body = TenantCreate(wisecp_service_id=wisecp_service_id.strip() or None, billing_currency=billing_currency.strip().upper(),
+                            name=name.strip(), owner_email=owner_email.strip(), owner_name=owner_name.strip() or None, plan=plan.strip(),
+                            create_owner_user=bool(create_owner_user),
+                            chatwoot_account_id=_int_or_none(chatwoot_account_id, "Chatwoot account id"))
+        if not body.name:
+            raise HTTPException(422, "name is required")
+        t, created = ts.create_tenant(db, str(user), body)
+    except ValidationError as e:
+        raise HTTPException(422, "; ".join(f"{'.'.join(str(x) for x in err['loc'])}: {err['msg']}" for err in e.errors()))
+    except ts.TenantCreateError as e:
+        db.rollback()
+        raise HTTPException(e.status, str(e))
+    except HTTPException:
+        raise
+    except Exception as e:                       # unknown plan etc.
+        db.rollback()
+        raise HTTPException(422, f"{type(e).__name__}: {str(e)[:300]}")
+    db.commit()
+    return RedirectResponse(f"/ui/tenants/{t.id}", status_code=303)
+
+
 @router.get("/ui/tenants/{tid}", response_class=HTMLResponse)
 def ui_tenant(tid: str, lpage: int = 1, lper: str = "20", user: str = Depends(staff), db: Session = Depends(get_db)):
     import logging
@@ -324,7 +396,7 @@ def ui_tenant(tid: str, lpage: int = 1, lper: str = "20", user: str = Depends(st
         led = db.scalars(select(LedgerEntry).where(LedgerEntry.tenant_id == tid).order_by(LedgerEntry.created_at.desc()).offset((lpage - 1) * size).limit(size)).all()
         notes = db.scalars(select(NotificationLog).where(NotificationLog.tenant_id == tid).order_by(NotificationLog.created_at.desc()).limit(8)).all()
         return render("tenant", user, staff=True, t=t, s=ts.summary(db, t), ledger=led, ltotal=ltotal, lper=lper, lpage=lpage, lpages=lpages, notes=notes,
-                      csrf=csrf_token(user), key=uuid.uuid4().hex)
+                      csrf=csrf_token(user), key=uuid.uuid4().hex, plans=_active_plans(db))
     except Exception as e:                                      # a damaged tenant must never lock you out of removing it
         logging.getLogger("deskhub.ui").exception("tenant page failed for %s", tid)
         db.rollback()
@@ -625,6 +697,112 @@ def ui_reject_adjustment(rid: str, note: str = Form(""), csrf: str = Form(...), 
         raise _adj_error(e)
     db.commit()
     return RedirectResponse("/ui/adjustments", status_code=303)
+
+
+@router.post("/ui/tenants/{tid}/add-funds")
+def ui_add_funds(tid: str, amount: str = Form(...), reference: str = Form(...), key: str = Form(...), csrf: str = Form(...),
+                 user: str = Depends(staff), db: Session = Depends(get_db)):
+    check_csrf(user, csrf)
+    t = db.get(Tenant, tid) or (_ for _ in ()).throw(HTTPException(404))
+    if t.status in ("cancelled", "terminated"):
+        raise HTTPException(409, "tenant is closed")
+    try:
+        micro = money.input_to_micro(amount.strip(), t.billing_currency)
+        if micro <= 0:
+            raise ValueError("amount must be positive")
+        p = wl.credit(db, t.id, micro, f"ui-credit:{t.id}:{key[:60]}", reference=f"manual: {reference.strip()[:200]}", currency=t.billing_currency)
+    except (money.MoneyError, ValueError, TypeError) as e:
+        raise HTTPException(422, str(e))
+    if p.created:
+        ts.audit(db, str(user), "wallet.manual_credit", t.id, {"amount_micro": micro, "currency": t.billing_currency,
+                                                              "reference": reference.strip()[:200], "debt_cleared_micro": p.settled_micro})
+    db.commit()
+    return RedirectResponse(f"/ui/tenants/{tid}", status_code=303)
+
+
+@router.post("/ui/tenants/{tid}/credit-limit")
+def ui_credit_limit(tid: str, amount: str = Form(...), csrf: str = Form(...), user: str = Depends(staff), db: Session = Depends(get_db)):
+    check_csrf(user, csrf)
+    t = db.get(Tenant, tid) or (_ for _ in ()).throw(HTTPException(404))
+    try:
+        micro = money.input_to_micro(amount.strip() or "0", t.billing_currency) if amount.strip() not in ("", "0") else 0
+    except (money.MoneyError, TypeError) as e:
+        raise HTTPException(422, str(e))
+    if micro < 0:
+        raise HTTPException(422, "credit limit cannot be negative")
+    w = wl.lock_wallet(db, t.id)
+    before, w.credit_limit_micro = w.credit_limit_micro, micro
+    ts.audit(db, str(user), "wallet.credit_limit", t.id, {"before_micro": before, "after_micro": micro, "currency": w.currency})
+    db.commit()
+    return RedirectResponse(f"/ui/tenants/{tid}", status_code=303)
+
+
+@router.post("/ui/tenants/{tid}/plan")
+def ui_tenant_plan(tid: str, plan: str = Form(...), seats: str = Form(""), channels: str = Form(""), ai_replies: str = Form(""),
+                   csrf: str = Form(...), user: str = Depends(staff), db: Session = Depends(get_db)):
+    from ..services import entitlements as ent
+    check_csrf(user, csrf)
+    t = db.get(Tenant, tid) or (_ for _ in ()).throw(HTTPException(404))
+    if t.status in ("cancelled", "terminated"):
+        raise HTTPException(409, "tenant is closed")
+    change = {"plan": plan.strip(), "seats": _int_or_none(seats, "seats"), "channels": _int_or_none(channels, "channels"),
+              "ai_replies": _int_or_none(ai_replies, "AI replies")}
+    try:
+        before, after = ent.apply_change(db, t, change)
+    except Exception as e:
+        db.rollback()
+        raise HTTPException(422, f"{type(e).__name__}: {str(e)[:300]}")
+    ts.audit(db, str(user), "tenant.entitlement_change", t.id, {"before": before, "after": after})
+    jobs.enqueue(db, t.id, "sync_limits", f"sync-limits:{t.id}:{uid()}")
+    db.commit()
+    return RedirectResponse(f"/ui/tenants/{tid}", status_code=303)
+
+
+@router.post("/ui/tenants/{tid}/wisecp-link")
+def ui_wisecp_link(tid: str, wisecp_service_id: str = Form(""), csrf: str = Form(...), user: str = Depends(staff), db: Session = Depends(get_db)):
+    check_csrf(user, csrf)
+    t = db.get(Tenant, tid) or (_ for _ in ()).throw(HTTPException(404))
+    new = wisecp_service_id.strip() or None
+    if new:
+        other = db.scalar(select(Tenant).where(Tenant.wisecp_service_id == new, Tenant.id != t.id))
+        if other:
+            raise HTTPException(409, f"WiseCP service {new} is already linked to {other.name}")
+    before, t.wisecp_service_id = t.wisecp_service_id, new
+    ts.audit(db, str(user), "tenant.wisecp_link", t.id, {"before": before, "after": new})
+    db.commit()
+    return RedirectResponse(f"/ui/tenants/{tid}", status_code=303)
+
+
+@router.post("/ui/tenants/{tid}/cancel")
+def ui_tenant_cancel(tid: str, csrf: str = Form(...), user: str = Depends(staff), db: Session = Depends(get_db)):
+    check_csrf(user, csrf)
+    t = db.get(Tenant, tid) or (_ for _ in ()).throw(HTTPException(404))
+    try:
+        needs_lock = lc.cancel(t)
+    except lc.InvalidTransition as e:
+        raise HTTPException(409, str(e))
+    ts.audit(db, str(user), "tenant.cancel", t.id, {"status": t.status})
+    if needs_lock:
+        jobs.enqueue(db, tid, "sync_chatwoot_status", f"cw-status:{tid}:{uid()}")
+    db.commit()
+    return RedirectResponse(f"/ui/tenants/{tid}", status_code=303)
+
+
+@router.post("/ui/tenants/{tid}/sign-in-link", response_class=HTMLResponse)
+def ui_sign_in_link(tid: str, csrf: str = Form(...), user: str = Depends(staff), db: Session = Depends(get_db)):
+    from ..services.chatwoot import ChatwootClient, ProvisioningError
+    check_csrf(user, csrf)
+    t = db.get(Tenant, tid) or (_ for _ in ()).throw(HTTPException(404))
+    if t.status != "active" or not t.chatwoot_user_id:
+        raise HTTPException(409, "tenant must be active with an owner user")
+    st = get_settings()
+    try:
+        link = ChatwootClient(st.chatwoot_url, st.chatwoot_platform_token).login_link(t.chatwoot_user_id)
+    except ProvisioningError as e:
+        raise HTTPException(502, str(e))
+    ts.audit(db, str(user), "tenant.invite_link", t.id)
+    db.commit()
+    return render("signin_link", user, staff=True, t=t, link=link)
 
 
 @router.post("/ui/tenants/{tid}/suspend")

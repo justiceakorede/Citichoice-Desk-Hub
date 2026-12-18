@@ -7,7 +7,7 @@ Category = Literal["marketing", "utility", "authentication", "service"]
 
 
 class TenantCreate(BaseModel):
-    wisecp_service_id: str
+    wisecp_service_id: str | None = None      # blank for tenants created in the hub UI; link it later when the WiseCP service exists
     billing_currency: str = Field(min_length=3, max_length=3, pattern=r"^[A-Z]{3}$")   # the customer's WiseCP billing currency
     name: str
     owner_email: EmailStr
