@@ -16,6 +16,7 @@ from ..auth import staff as staff_auth
 from ..config import get_settings
 from ..db import get_db
 from ..models import AdjustmentRequest, AuditLog, FxRate, LedgerEntry, NotificationLog, NotifyTemplate, RateCard, Tenant, now, uid
+from .admin import get_chatwoot
 from ..services import tenants as ts
 from ..services import wallet as wl
 from ..services import adjustments as adj_svc, fx as fx_svc, jobs, lifecycle as lc, rates as rates_svc
@@ -193,6 +194,8 @@ T_TENANT = """{% extends "base" %}{% block body %}<h2>{{ t.name }} <span class="
 <form class="inline" method="post" action="/ui/tenants/{{ t.id }}/wisecp-link"><input type="hidden" name="csrf" value="{{ csrf }}"><input name="wisecp_service_id" value="{{ t.wisecp_service_id or '' }}" placeholder="WiseCP service ID (blank to unlink)" maxlength="64"><button class="ghost">Save link</button></form></div>
 <div class="card">{% if t.status=='active' and t.chatwoot_user_id %}<form class="inline" method="post" action="/ui/tenants/{{ t.id }}/sign-in-link"><input type="hidden" name="csrf" value="{{ csrf }}"><button class="ghost">Get a one-time sign-in link</button></form>{% endif %}
 {% if t.status in ('pending','active','suspended','provisioning_failed') %}<form class="inline" method="post" action="/ui/tenants/{{ t.id }}/cancel" onsubmit="return confirm('Cancel this tenant? The workspace is locked and the data is kept.')"><input type="hidden" name="csrf" value="{{ csrf }}"><button class="ghost">Cancel subscription (lock, keep data)</button></form>{% endif %}</div>
+{% if t.status=='active' and t.chatwoot_user_id %}<div class="card"><b>Owner password</b> <span class="muted">Sets the Chatwoot password of the owner login the hub created. It goes to Chatwoot once and is never stored or logged here. Chatwoot only lets the hub change users that the hub created itself; for an existing user, change it inside Chatwoot.</span>
+<form class="inline" method="post" action="/ui/tenants/{{ t.id }}/owner-password" autocomplete="off"><input type="hidden" name="csrf" value="{{ csrf }}"><input name="password" type="password" minlength="8" maxlength="128" placeholder="New password" required autocomplete="new-password"><input name="confirm" type="password" minlength="8" maxlength="128" placeholder="Repeat password" required autocomplete="new-password"><button class="ghost">Set password</button></form></div>{% endif %}
 <div class="card">
 {% if t.status in ('active','suspended') %}<form class="inline" method="post" action="/ui/tenants/{{ t.id }}/{{ 'unsuspend' if t.status=='suspended' else 'suspend' }}"><input type="hidden" name="csrf" value="{{ csrf }}">
 {% if t.status=='active' %}<select name="mode"><option value="pause_outbound">Pause outbound + AI</option><option value="lock">Lock workspace</option></select><button>Suspend</button>{% else %}<button>Unsuspend</button>{% endif %}</form>{% else %}<p class="muted">Status {{ t.status }}: lifecycle actions are handled through the admin API.</p>{% endif %}</div>
@@ -803,6 +806,30 @@ def ui_sign_in_link(tid: str, csrf: str = Form(...), user: str = Depends(staff),
     ts.audit(db, str(user), "tenant.invite_link", t.id)
     db.commit()
     return render("signin_link", user, staff=True, t=t, link=link)
+
+
+@router.post("/ui/tenants/{tid}/owner-password")
+def ui_owner_password(tid: str, password: str = Form(...), confirm: str = Form(...), csrf: str = Form(...), user: str = Depends(staff),
+                      db: Session = Depends(get_db), cw=Depends(get_chatwoot)):
+    """Sets the owner's Chatwoot password. The password is passed straight to Chatwoot: it is never saved, audited or logged here."""
+    from ..services.chatwoot import ProvisioningError
+    check_csrf(user, csrf)
+    t = db.get(Tenant, tid) or (_ for _ in ()).throw(HTTPException(404))
+    if t.status != "active" or not t.chatwoot_user_id:
+        raise HTTPException(409, "tenant must be active with an owner user")
+    if password != confirm:
+        raise HTTPException(422, "the two passwords do not match")
+    if not 8 <= len(password) <= 128:
+        raise HTTPException(422, "the password must be 8 to 128 characters")
+    try:
+        cw.set_user_password(t.chatwoot_user_id, password)
+    except ProvisioningError as e:
+        ts.audit(db, str(user), "tenant.owner_password_set", t.id, {"error": "chatwoot_refused"}, "failure")
+        db.commit()
+        raise HTTPException(502, f"Chatwoot did not accept the password change: {e}")
+    ts.audit(db, str(user), "tenant.owner_password_set", t.id)
+    db.commit()
+    return RedirectResponse(f"/ui/tenants/{tid}", status_code=303)
 
 
 @router.post("/ui/tenants/{tid}/suspend")
