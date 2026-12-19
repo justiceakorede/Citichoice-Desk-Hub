@@ -56,7 +56,7 @@ async def request_context(request: Request, call_next):
     if s.staff_ui_host or s.api_host:
         h = _host(request)
         staff_path, api_path = path.startswith(STAFF_PREFIXES), path.startswith(API_PREFIXES)
-        if path != "/healthz" and not ((h == s.staff_ui_host and staff_path) or (h == s.api_host and api_path)):
+        if not path.startswith("/healthz") and not ((h == s.staff_ui_host and staff_path) or (h == s.api_host and api_path)):
             return JSONResponse({"detail": "not found"}, status_code=404)
     # State-changing browser requests must come from our own origin (defence in depth next to the CSRF token).
     if request.method in ("POST", "PUT", "PATCH", "DELETE") and path.startswith(STAFF_PREFIXES) and s.staff_ui_host:
@@ -78,6 +78,15 @@ async def request_context(request: Request, call_next):
     log.info(json.dumps({"request_id": rid, "method": request.method, "path": request.url.path,
                          "status": response.status_code, "ms": round((time.perf_counter() - t0) * 1000, 1)}))
     return response
+
+
+@app.get("/healthz/worker")
+def healthz_worker():
+    """For an external uptime monitor: 200 while the background worker is reporting in, 503 when it has gone silent."""
+    from .services import ops
+    with database.SessionLocal() as db:
+        alive = ops.worker_alive(db)
+    return JSONResponse({"worker": "ok" if alive else "silent"}, status_code=200 if alive else 503)
 
 
 @app.get("/healthz")

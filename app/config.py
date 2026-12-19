@@ -52,6 +52,7 @@ class Settings(BaseSettings):
     notify_wa_low_template: str = "low_balance_alert"
     notify_wa_language: str = "en"
     notify_topup_url: str = ""            # where the "Buy credit" button/link in reports and alerts points (your client area)
+    ops_alert_email: str = ""            # where the worker emails health alerts (failed jobs, stuck queue); needs SMTP_* set
     smtp_host: str = ""
     smtp_port: int = 587
     smtp_user: str = ""

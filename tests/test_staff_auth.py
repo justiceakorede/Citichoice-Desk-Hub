@@ -275,7 +275,10 @@ UI_ROUTES = [("GET", "/ui"), ("GET", "/ui/rates"), ("GET", "/ui/audit"), ("GET",
              ("POST", "/ui/rates"), ("POST", "/ui/fx"), ("POST", "/auth/logout"),
              ("GET", "/ui/tenants/new"), ("POST", "/ui/tenants"), ("POST", "/ui/tenants/x/add-funds"), ("POST", "/ui/tenants/x/plan"),
              ("POST", "/ui/tenants/x/wisecp-link"), ("POST", "/ui/tenants/x/cancel"), ("POST", "/ui/tenants/x/credit-limit"),
-             ("POST", "/ui/tenants/x/sign-in-link"), ("POST", "/ui/tenants/x/owner-password")]
+             ("POST", "/ui/tenants/x/sign-in-link"), ("POST", "/ui/tenants/x/owner-password"),
+             ("GET", "/ui/jobs"), ("POST", "/ui/jobs/x/retry"), ("POST", "/ui/tenants/x/channels"), ("POST", "/ui/tenants/x/members"),
+             ("GET", "/ui/wisecp"), ("POST", "/ui/wisecp/apply"), ("GET", "/ui/health"), ("GET", "/ui/account"), ("POST", "/ui/account/password"),
+             ("POST", "/ui/account/users")]
 
 
 @pytest.mark.parametrize("method,path", UI_ROUTES)

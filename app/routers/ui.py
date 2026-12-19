@@ -55,7 +55,7 @@ header .links a{padding:10px 12px}header .who{margin:6px 12px}header .links form
 .kpi{font-size:28px;font-weight:700;letter-spacing:-.025em}.kpi small{font-size:13px;font-weight:500;color:var(--muted)}
 @media(max-width:480px){main{padding-left:12px;padding-right:12px}.card{padding:14px}}
 </style></head><body><header><a href="/ui" aria-label="Citichoice Desk" style="padding:0;margin-right:8px;display:flex">{{ logo|safe }}</a>{% if staff %}<input type="checkbox" id="navtoggle" class="navtoggle" aria-label="Menu"><label for="navtoggle" class="burger" title="Menu">&#9776;</label>
-<nav class="links"><a href="/ui/overview">Overview</a><a href="/ui">Tenants</a><a href="/ui/plans">Plans</a><a href="/ui/rates">Rates &amp; FX</a><a href="/ui/adjustments">Adjustments</a><a href="/ui/notifications">Notifications</a><a href="/ui/templates">Templates</a><a href="/ui/audit">Audit</a>
+<nav class="links"><a href="/ui/overview">Overview</a><a href="/ui">Tenants</a><a href="/ui/plans">Plans</a><a href="/ui/rates">Rates &amp; FX</a><a href="/ui/adjustments">Adjustments</a><a href="/ui/notifications">Notifications</a><a href="/ui/templates">Templates</a><a href="/ui/audit">Audit</a><a href="/ui/jobs">Jobs</a><a href="/ui/wisecp">WiseCP</a><a href="/ui/health">Health</a><a href="/ui/account">Account</a>
 <span class="who">{{ me }}</span><form method="post" action="/auth/logout" style="margin:0"><input type="hidden" name="csrf" value="{{ me_csrf }}"><button class="ghost">Sign out</button></form></nav>{% endif %}</header>
 <main>{% block body %}{% endblock %}</main></body></html>"""
 
@@ -206,6 +206,7 @@ T_TENANT = """{% extends "base" %}{% block body %}<h2>{{ t.name }} <span class="
 <div class="card">
 {% if t.status in ('active','suspended') %}<form class="inline" method="post" action="/ui/tenants/{{ t.id }}/{{ 'unsuspend' if t.status=='suspended' else 'suspend' }}"><input type="hidden" name="csrf" value="{{ csrf }}">
 {% if t.status=='active' %}<select name="mode"><option value="pause_outbound">Pause outbound + AI</option><option value="lock">Lock workspace</option></select><button>Suspend</button>{% else %}<button>Unsuspend</button>{% endif %}</form>{% else %}<p class="muted">Status {{ t.status }}: lifecycle actions are handled through the admin API.</p>{% endif %}</div>
+{% include "tenant_ops" %}
 <div class="card"><b>This month</b><table><tr><th>Category</th><th>Messages</th><th>Provider cost</th><th>FX buffer</th><th>Service fee</th><th>Charged</th></tr>
 {% for c,v in s.month_usage.items() %}<tr><td>{{ c }}</td><td>{{ v.messages }}</td><td>{{ fmt(v.provider_cost_micro, s.wallet.currency) }}</td><td>{{ fmt(v.fx_buffer_micro, s.wallet.currency) }}</td><td>{{ fmt(v.service_fee_micro, s.wallet.currency) }}</td><td>{{ fmt(v.charge_micro, s.wallet.currency) }}</td></tr>{% endfor %}</table></div>
 <div class="card"><b>Ledger</b> <span class="muted">({{ ltotal }} entries)</span> &middot; <a href="/ui/tenants/{{ t.id }}/ledger.csv">Download CSV</a>
@@ -407,7 +408,7 @@ def ui_tenant(tid: str, lpage: int = 1, lper: str = "20", user: str = Depends(st
         led = db.scalars(select(LedgerEntry).where(LedgerEntry.tenant_id == tid).order_by(LedgerEntry.created_at.desc()).offset((lpage - 1) * size).limit(size)).all()
         notes = db.scalars(select(NotificationLog).where(NotificationLog.tenant_id == tid).order_by(NotificationLog.created_at.desc()).limit(8)).all()
         return render("tenant", user, staff=True, t=t, s=ts.summary(db, t), ledger=led, ltotal=ltotal, lper=lper, lpage=lpage, lpages=lpages, notes=notes,
-                      csrf=csrf_token(user), key=uuid.uuid4().hex, plans=_active_plans(db), pack=get_settings().ai_pack_size)
+                      csrf=csrf_token(user), key=uuid.uuid4().hex, plans=_active_plans(db), pack=get_settings().ai_pack_size, **ui_ops.tenant_ctx(db, t))
     except Exception as e:                                      # a damaged tenant must never lock you out of removing it
         logging.getLogger("deskhub.ui").exception("tenant page failed for %s", tid)
         db.rollback()
@@ -1035,3 +1036,7 @@ def usage_page(token: str, db: Session = Depends(get_db)):
     t = db.get(Tenant, tid) or (_ for _ in ()).throw(HTTPException(404))
     led = db.scalars(select(LedgerEntry).where(LedgerEntry.tenant_id == tid).order_by(LedgerEntry.created_at.desc()).limit(30)).all()
     return render("usage", staff=False, t=t, s=ts.summary(db, t), ledger=led, topup=s.wisecp_topup_url)
+
+
+from . import ui_ops          # noqa: E402  (registers its templates and routes; imported last because it builds on this module)
+router.include_router(ui_ops.router)

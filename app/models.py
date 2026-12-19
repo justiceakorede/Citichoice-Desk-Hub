@@ -509,6 +509,14 @@ class StaffSession(Base):
     revoked: Mapped[bool] = mapped_column(Boolean, default=False)
 
 
+class OpsState(Base):
+    """Small key/value store for operations: the worker heartbeat and the last health alert that was sent."""
+    __tablename__ = "ops_state"
+    key: Mapped[str] = mapped_column(String(60), primary_key=True)
+    value: Mapped[dict | None] = mapped_column(JSON)
+    updated_at: Mapped[dt.datetime] = mapped_column(DateTime(timezone=True), default=now, onupdate=now)
+
+
 class StaffLocalUser(Base):
     """Username/password staff account, created from the terminal with `python -m app.cli create-local-user`."""
     __tablename__ = "staff_local_users"

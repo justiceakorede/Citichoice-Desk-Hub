@@ -520,7 +520,24 @@ def main():
             cw = get_chatwoot()
             print(f"{wid} started; polling for jobs", flush=True)
             last_recharge = 0.0
+            last_beat = last_ops = 0.0
             while True:
+                if time.time() - last_beat >= 30:            # tells /ui/health and /healthz/worker that the worker is alive
+                    last_beat = time.time()
+                    try:
+                        from .services import ops as ops_svc
+                        ops_svc.heartbeat(db, wid)
+                    except Exception as e:
+                        db.rollback()
+                        print(f"{wid} heartbeat failed: {type(e).__name__}", flush=True)
+                if time.time() - last_ops >= 300:            # emails OPS_ALERT_EMAIL when jobs fail or the queue is stuck
+                    last_ops = time.time()
+                    try:
+                        from .services import ops as ops_svc
+                        ops_svc.alert_if_needed(db)
+                    except Exception as e:
+                        db.rollback()
+                        print(f"{wid} ops alert check failed: {type(e).__name__}", flush=True)
                 if time.time() - last_recharge >= 60:        # Add Funds / auto-recharge: settle paid invoices, start due recharges
                     last_recharge = time.time()
                     try:
